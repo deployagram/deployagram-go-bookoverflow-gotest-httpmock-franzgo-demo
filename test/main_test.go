@@ -1,35 +1,28 @@
 package bookoverflow_test
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"os"
 	"testing"
 
+	"github.com/deployagram/deployagram-go/gotest"
 	kafkastack "github.com/deployagram/deployagram-go/kafka-stack"
 )
 
-// brokers and registryURL point at the Kafka stack that TestMain starts for the package.
-var (
-	brokers     []string
-	registryURL string
-)
-
-// TestMain starts one Kafka broker and Schema Registry for the package, and stops them after the tests.
+// TestMain starts the Collector, then the Kafka broker and Schema Registry, and points the Collector at them.
 func TestMain(m *testing.M) {
-	stack, err := kafkastack.Start(context.Background())
-	if err != nil {
-		os.Stderr.WriteString("could not start Kafka: " + err.Error() + "\n")
-		os.Exit(1)
-	}
-	brokers = []string{stack.Bootstrap}
-	registryURL = stack.RegistryURL
-	code := m.Run()
-	stack.Stop()
-	os.Exit(code)
+	options := kafkastack.EnvironmentOptions()
+	options.NoProxy = true
+	os.Exit(gotest.MainWith(m, options, kafkastack.BeforeRun))
 }
 
+// kafkaBrokers returns the broker that BeforeRun started for the run.
+func kafkaBrokers() []string {
+	return []string{kafkastack.Current().Bootstrap}
+}
+
+// randomSuffix returns eight random hex characters, so each test's topic is its own.
 func randomSuffix(t interface{ Fatal(...any) }) string {
 	raw := make([]byte, 4)
 	if _, err := rand.Read(raw); err != nil {
