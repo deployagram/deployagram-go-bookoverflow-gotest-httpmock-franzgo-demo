@@ -6,6 +6,9 @@ import (
 
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-httpmock-franzgo-demo/bookoverflow"
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-httpmock-franzgo-demo/internal/registry"
+	"github.com/deployagram/deployagram-go/gotest"
+	"github.com/deployagram/deployagram-go/httpmock"
+	kafkastack "github.com/deployagram/deployagram-go/kafka-stack"
 	jarcoal "github.com/jarcoal/httpmock"
 	"github.com/stretchr/testify/require"
 )
@@ -40,9 +43,11 @@ func givenClassicBooksAnswers(t *testing.T, book bookoverflow.BookSuggestion) {
 	jarcoal.RegisterNoResponder(jarcoal.InitialTransport.RoundTrip)
 	responder, err := jarcoal.NewJsonResponder(http.StatusOK, book)
 	require.NoError(t, err)
-	jarcoal.RegisterResponder(http.MethodGet, classicBooksURL+"/ClassicBooks/random", responder)
+	recorder := httpmock.NewRecorder(gotest.Environment().Logger, "BookOverflow")
+	recorder.Stub(http.MethodGet, classicBooksURL+"/ClassicBooks/random",
+		httpmock.Callee{Name: "ClassicBooks", Endpoint: "ClassicBooks/random"}, responder)
 }
 
 func schemaRegistry() *registry.Client {
-	return registry.New(registryURL)
+	return registry.New(kafkastack.Current().RegistryURL)
 }

@@ -8,11 +8,15 @@ import (
 	"testing"
 
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-httpmock-franzgo-demo/bookoverflow"
+	"github.com/deployagram/deployagram-go/gotest"
+	kafkafranzgo "github.com/deployagram/deployagram-go/kafka-franzgo"
 	"github.com/stretchr/testify/require"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func TestBookOverflow(t *testing.T) {
 	t.Run("suggestionIsPublished", func(t *testing.T) {
+		gotest.Setup(t, gotest.Config{Name: "BookOverflowTest"})
 		topic := givenUniqueTopic(t)
 		givenClassicBooksAnswers(t, refactoring)
 		server := givenBookOverflowIsRunning(t, topic)
@@ -24,6 +28,7 @@ func TestBookOverflow(t *testing.T) {
 	})
 
 	t.Run("rejectsARequestWithoutAnEmail", func(t *testing.T) {
+		gotest.Setup(t, gotest.Config{Name: "BookOverflowTest"})
 		givenClassicBooksAnswers(t, refactoring)
 		server := givenBookOverflowIsRunning(t, givenUniqueTopic(t))
 
@@ -36,10 +41,11 @@ func TestBookOverflow(t *testing.T) {
 func givenBookOverflowIsRunning(t *testing.T, topic string) *httptest.Server {
 	t.Helper()
 	app, err := bookoverflow.New(bookoverflow.Config{
-		Brokers:         brokers,
+		Brokers:         kafkaBrokers(),
 		Topic:           topic,
 		Registry:        schemaRegistry(),
 		ClassicBooksURL: classicBooksURL,
+		Hooks:           []kgo.Hook{kafkafranzgo.NewHook(gotest.Environment().Logger, "BookOverflow")},
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { app.Close() })
@@ -52,7 +58,7 @@ func whenSuggestionIsRequested(t *testing.T, baseURL, email string) *http.Respon
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, baseURL+"/BookOverflow/suggestion?email="+email, nil)
 	require.NoError(t, err)
-	resp, err := testClient.Do(req)
+	resp, err := callAsAliceA(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp
@@ -70,6 +76,6 @@ func thenResponseIsTheBook(t *testing.T, response *http.Response, expected booko
 
 func thenSuggestionIsOnKafka(t *testing.T, topic string, expected bookoverflow.SuggestionMessage) {
 	t.Helper()
-	actual := readOneSuggestion(t, brokers, topic, schemaRegistry())
+	actual := readOneSuggestion(t, kafkaBrokers(), topic, schemaRegistry())
 	require.Equal(t, expected, actual)
 }
